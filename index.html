@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>지구의 공전과 자전축 기울기</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:#03050f;color:#fff;font-family:"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden}
+#wrap{display:flex;flex-direction:column;height:100%}
+#v{flex:1;min-height:0;position:relative;touch-action:none;cursor:grab}
+#v canvas{display:block;width:100%;height:100%}
+#note{position:absolute;top:10px;right:12px;max-width:44%;text-align:right;font-size:clamp(11px,1.6vw,14px);line-height:1.45;color:#c4d0ff;background:rgba(18,24,58,.7);border:1px solid #3a4780;border-radius:10px;padding:7px 11px;pointer-events:none}
+#alt{position:absolute;top:10px;left:12px;background:rgba(18,24,58,.78);border:1px solid #3a4780;border-radius:12px;padding:8px 14px;pointer-events:none;line-height:1.2}
+#alt small{display:block;font-size:clamp(11px,1.6vw,14px);color:#c4d0ff}
+#alt b{font-size:clamp(24px,4.5vw,40px);color:#ffd34d}
+#hint{position:absolute;bottom:10px;left:0;right:0;text-align:center;font-size:14px;color:#9fb0e8;pointer-events:none;transition:opacity 1s}
+#bar{display:flex;gap:14px;justify-content:center;padding:14px 12px 20px}
+button{font:inherit;font-size:clamp(16px,2.6vw,22px);font-weight:700;padding:14px 26px;border-radius:14px;border:2px solid #4a5a9a;background:#12183a;color:#cfd8ff;cursor:pointer}
+button.on{background:#ffd34d;border-color:#ffd34d;color:#1b1b1b}
+</style>
+</head>
+<body>
+<div id="wrap">
+<div id="v"><div id="note">남중 고도를 관찰하기 위해<br>지구가 태양을 바라볼 때(한낮)의<br>공전 상황만 제시했어요.</div><div id="alt"><small>우리나라 남중 고도</small><b id="altv">--°</b></div><div id="hint">화면을 드래그하면 돌려 볼 수 있어요</div></div>
+<div id="bar">
+<button id="b0">자전축이 수직일 때</button>
+<button id="b1" class="on">자전축이 기울어졌을 때</button>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const box=document.getElementById('v'),hint=document.getElementById('hint');
+const b0=document.getElementById('b0'),b1=document.getElementById('b1');
+let target=23.5,tilt=23.5;
+function setMode(t){target=t;b0.classList.toggle('on',t===0);b1.classList.toggle('on',t!==0)}
+b0.onclick=()=>setMode(0);b1.onclick=()=>setMode(23.5);
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+box.appendChild(renderer.domElement);
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(45,1,0.1,100);
+function resize(){const w=box.clientWidth,h=box.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}
+addEventListener('resize',resize);
+
+// ---- textures ----
+function earthTexture(){
+  const W=2048,H=1024,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+  const X=lon=>(lon+180)/360*W,Y=lat=>(90-lat)/180*H;
+  let o=g.createLinearGradient(0,0,0,H);o.addColorStop(0,'#0d4a8f');o.addColorStop(.5,'#1670c4');o.addColorStop(1,'#0d4a8f');
+  g.fillStyle=o;g.fillRect(0,0,W,H);
+  const lg=g.createLinearGradient(0,0,0,H);
+  [[90,'#f2f6ff'],[72,'#8db88a'],[50,'#4f9a50'],[32,'#cdb46c'],[12,'#2f8f45'],[-8,'#2c8a48'],[-25,'#bda763'],[-45,'#5a9a5a'],[-70,'#eef3ff']]
+   .forEach(([lat,col])=>lg.addColorStop((90-lat)/180,col));
+  const polys=[
+   [[-168,66],[-140,70],[-95,72],[-80,63],[-62,58],[-55,50],[-67,44],[-76,35],[-81,25],[-97,26],[-97,18],[-87,21],[-83,9],[-78,8],[-92,15],[-105,22],[-117,32],[-124,42],[-125,49],[-135,58],[-150,60],[-165,60]],
+   [[-78,8],[-62,10],[-50,0],[-35,-6],[-40,-22],[-58,-38],[-66,-55],[-74,-50],[-72,-30],[-81,-5]],
+   [[-55,60],[-45,60],[-20,70],[-20,82],[-60,82],[-70,76]],
+   [[-10,36],[-9,43],[-2,48],[5,53],[10,58],[20,70],[40,68],[70,73],[110,77],[140,72],[180,68],[170,60],[160,55],[142,52],[140,45],[130,42],[129,35.5],[126,34.5],[126.5,38],[124.5,40],[121,38],[119,35],[122,30],[117,23],[108,21],[106,10],[100,13],[101,2],[98,8],[93,20],[88,22],[80,15],[77,8],[73,20],[66,25],[57,26],[56,24],[52,24],[44,12],[38,20],[34,28],[34,32],[28,37],[26,40],[20,40],[15,38],[12,44],[3,43],[-5,36]],
+   [[130,31],[135,34],[140,36],[142,40],[141,45],[139,38],[134,35],[131,33]],
+   [[-17,21],[-10,35],[10,37],[32,31],[43,12],[51,12],[40,-5],[40,-15],[33,-26],[20,-35],[12,-17],[9,4],[-8,5],[-17,14]],
+   [[114,-22],[122,-18],[131,-12],[137,-12],[142,-11],[153,-26],[150,-37],[140,-38],[130,-32],[115,-34]],
+   [[-180,-90],[180,-90],[180,-72],[-180,-72]]
+  ];
+  g.fillStyle=lg;g.shadowColor='rgba(140,220,255,.9)';g.shadowBlur=10;
+  polys.forEach(p=>{g.beginPath();p.forEach(([a,b],i)=>i?g.lineTo(X(a),Y(b)):g.moveTo(X(a),Y(b)));g.closePath();g.fill()});
+  g.shadowBlur=0;
+  g.fillStyle='#f2f6ff';g.fillRect(0,0,W,Y(80));
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;return t;
+}
+function cloudTexture(){
+  const c=document.createElement('canvas');c.width=1024;c.height=512;const g=c.getContext('2d');
+  for(let i=0;i<260;i++){const x=Math.random()*1024,y=Math.random()*512,r=14+Math.random()*40;
+    const rg=g.createRadialGradient(x,y,0,x,y,r);rg.addColorStop(0,'rgba(255,255,255,.35)');rg.addColorStop(1,'rgba(255,255,255,0)');
+    g.fillStyle=rg;g.beginPath();g.arc(x,y,r,0,7);g.fill();}
+  return new THREE.CanvasTexture(c);
+}
+function label(text,color){
+  const c=document.createElement('canvas');c.width=256;c.height=72;const g=c.getContext('2d');
+  g.font='700 38px "Noto Sans KR","Malgun Gothic",sans-serif';g.textAlign='center';g.textBaseline='middle';
+  g.shadowColor='rgba(0,0,0,.9)';g.shadowBlur=8;g.fillStyle=color;g.fillText(text,128,36);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true}));
+  s.scale.set(.5,.14,1);return s;
+}
+
+// ---- scene ----
+const R=1.3,RE=.26,RS=.3,LAT=37*Math.PI/180,LON=127.5*Math.PI/180;
+scene.add(new THREE.AmbientLight(0x3a4a80,.55));
+const sunLight=new THREE.PointLight(0xffffff,1.6,0,0);scene.add(sunLight);
+const sun=new THREE.Mesh(new THREE.SphereGeometry(RS,48,32),new THREE.MeshBasicMaterial({color:0xffc933}));scene.add(sun);
+const glowC=document.createElement('canvas');glowC.width=glowC.height=256;
+{const g=glowC.getContext('2d'),rg=g.createRadialGradient(128,128,20,128,128,128);rg.addColorStop(0,'rgba(255,210,90,.95)');rg.addColorStop(.35,'rgba(255,160,40,.35)');rg.addColorStop(1,'rgba(255,140,0,0)');g.fillStyle=rg;g.fillRect(0,0,256,256)}
+const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(glowC),transparent:true,blending:THREE.AdditiveBlending,depthWrite:false}));
+glow.scale.set(1.5,1.5,1);scene.add(glow);
+const sunLabel=label('태양','#fff');sunLabel.position.set(0,-RS-.14,0);scene.add(sunLabel);
+
+const ring=new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({length:181},(_,i)=>new THREE.Vector3(R*Math.cos(i/180*Math.PI*2),0,R*Math.sin(i/180*Math.PI*2)))),new THREE.LineBasicMaterial({color:0x7e90e0,transparent:true,opacity:.5}));
+scene.add(ring);
+
+const stars=new THREE.BufferGeometry(),sp=[];
+for(let i=0;i<900;i++){const a=Math.random()*6.283,b=Math.acos(2*Math.random()-1),d=40;sp.push(d*Math.sin(b)*Math.cos(a),d*Math.cos(b),d*Math.sin(b)*Math.sin(a))}
+stars.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+scene.add(new THREE.Points(stars,new THREE.PointsMaterial({color:0xffffff,size:.12,sizeAttenuation:true})));
+
+const earthGroup=new THREE.Group();scene.add(earthGroup);
+const earth=new THREE.Mesh(new THREE.SphereGeometry(RE,64,48),new THREE.MeshPhongMaterial({map:earthTexture(),shininess:18,specular:0x335577}));
+earthGroup.add(earth);
+const clouds=new THREE.Mesh(new THREE.SphereGeometry(RE*1.012,48,32),new THREE.MeshPhongMaterial({map:cloudTexture(),transparent:true,depthWrite:false}));
+earthGroup.add(clouds);
+earthGroup.add(new THREE.Mesh(new THREE.SphereGeometry(RE*1.14,48,32),new THREE.MeshBasicMaterial({color:0x5cb4ff,transparent:true,opacity:.16,side:THREE.BackSide,blending:THREE.AdditiveBlending,depthWrite:false})));
+const axis=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,-RE*1.7,0),new THREE.Vector3(0,RE*1.7,0)]),new THREE.LineBasicMaterial({color:0xffffff}));
+earthGroup.add(axis);
+const np=label('북극','#fff');np.position.set(0,RE*1.7+.1,0);earthGroup.add(np);
+// 우리나라 표시
+const k0=new THREE.Vector3(Math.cos(LON)*Math.cos(LAT),Math.sin(LAT),-Math.sin(LON)*Math.cos(LAT));
+const mk=new THREE.Mesh(new THREE.SphereGeometry(.012,16,12),new THREE.MeshBasicMaterial({color:0xff2d2d}));
+mk.position.copy(k0).multiplyScalar(RE*1.005);earth.add(mk);
+const mr=new THREE.Mesh(new THREE.RingGeometry(.018,.024,32),new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide}));
+mr.position.copy(k0).multiplyScalar(RE*1.006);mr.lookAt(k0.clone().multiplyScalar(5));earth.add(mr);
+const kl=label('우리나라','#ffe9a0');kl.position.copy(k0).multiplyScalar(RE*1.55);earth.add(kl);
+// 지평면(우리나라에서 본 땅 표면)과 태양 빛 방향선
+const hz=new THREE.Mesh(new THREE.CircleGeometry(.1,40),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.35,side:THREE.DoubleSide,depthWrite:false}));
+hz.position.copy(k0).multiplyScalar(RE*1.01);hz.lookAt(k0.clone().multiplyScalar(5));earth.add(hz);
+const rayGeo=new THREE.BufferGeometry();
+const ray=new THREE.Line(rayGeo,new THREE.LineBasicMaterial({color:0xffe066}));ray.frustumCulled=false;scene.add(ray);
+const altv=document.getElementById('altv');
+
+// ---- 화면 돌리기(드래그, 휠, 두 손가락 확대) ----
+let az=.5,el=.55,dist=4.2;
+function cam(){camera.position.set(dist*Math.cos(el)*Math.sin(az),dist*Math.sin(el),dist*Math.cos(el)*Math.cos(az));camera.lookAt(0,0,0)}
+const pts=new Map();let pd=0;
+box.addEventListener('pointerdown',e=>{box.setPointerCapture(e.pointerId);pts.set(e.pointerId,[e.clientX,e.clientY]);hint.style.opacity=0;box.style.cursor='grabbing'});
+box.addEventListener('pointermove',e=>{
+  if(!pts.has(e.pointerId))return;const p=pts.get(e.pointerId);
+  if(pts.size===1){az-=(e.clientX-p[0])*.006;el=Math.max(-1.4,Math.min(1.4,el+(e.clientY-p[1])*.006))}
+  pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pts.size===2){const [a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)dist=Math.max(1.8,Math.min(8,dist*pd/d));pd=d}
+});
+const up=e=>{pts.delete(e.pointerId);pd=0;box.style.cursor='grab'};
+box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);
+box.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(1.8,Math.min(8,dist*(1+e.deltaY*.001)))},{passive:false});
+setTimeout(()=>hint.style.opacity=0,8000);
+
+// ---- 반복 실행 ----
+let theta=Math.PI,last=performance.now();
+const zAxis=new THREE.Vector3(0,0,1);
+function frame(now){
+  const dt=Math.min((now-last)/1000,.1);last=now;
+  theta+=dt*.35;tilt+=(target-tilt)*Math.min(1,dt*5);
+  const pos=new THREE.Vector3(R*Math.cos(theta),0,R*Math.sin(theta));
+  earthGroup.position.copy(pos);
+  earthGroup.quaternion.setFromAxisAngle(zAxis,-tilt*Math.PI/180);
+  const s=pos.clone().negate().normalize();
+  const sl=s.applyQuaternion(earthGroup.quaternion.clone().invert());
+  earth.rotation.y=Math.atan2(sl.x,sl.z)-Math.atan2(k0.x,k0.z);
+  clouds.rotation.y+=dt*.02;
+  earthGroup.updateMatrixWorld(true);
+  const kw=new THREE.Vector3();mk.getWorldPosition(kw);
+  const nn=kw.clone().sub(pos).normalize(),dd=pos.clone().negate().normalize();
+  const alt=Math.asin(Math.max(-1,Math.min(1,nn.dot(dd))))*180/Math.PI;
+  altv.textContent=alt.toFixed(1)+'°';
+  rayGeo.setFromPoints([kw,kw.clone().add(dd.multiplyScalar(.7))]);
+  cam();renderer.render(scene,camera);
+  requestAnimationFrame(frame);
+}
+resize();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
